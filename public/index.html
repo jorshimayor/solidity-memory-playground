@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0c1017">
+<title>Solidity Memory Playground · Solidity Lab</title>
+<meta name="description" content="Trace real Solidity examples through storage, memory, calldata and the EVM stack. Compare references, copies and measured execution gas.">
+<link rel="icon" href="./mark.svg" type="image/svg+xml">
+<link rel="preload" href="./fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<script>try{if(localStorage.getItem('lab-theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
+<script defer src="./app.js"></script>
+</head>
+<body>
+<header class="top">
+ <div class="wrap topbar">
+  <a href="#playground" class="brand"><img src="./mark.svg" alt="">Solidity Lab</a>
+  <nav aria-label="Main">
+   <a href="#playground" data-page="playground"><i data-icon="CodeXml"></i>Playground</a>
+   <a href="#gas" data-page="gas"><i data-icon="ChartNoAxesColumn"></i>Gas comparison</a>
+   <a href="#reference" data-page="reference"><i data-icon="BookOpen"></i>Reference</a>
+  </nav>
+  <div class="actions"><button id="guide"><i data-icon="CircleHelp"></i>Quick guide</button><span class="vline"></span><button class="icon" id="theme" aria-label="Use light theme" title="Use light theme"><i data-icon="Sun"></i></button></div>
+ </div>
+</header>
+<main class="wrap">
+ <section id="playground" aria-label="Playground">
+  <div class="intro">
+   <div><h1>Solidity Memory Playground</h1><p>Edit the code, step through execution, and watch data move across the EVM.</p></div>
+   <div class="example-picker">
+    <span class="example-label">Example</span>
+    <button id="choose" aria-haspopup="true" aria-expanded="false" aria-controls="examples"><i data-icon="Blocks"></i><span id="example-name">Storage to memory</span><i data-icon="ChevronDown"></i></button>
+    <div class="dropdown" id="examples" hidden></div>
+   </div>
+  </div>
+  <div class="workspace">
+   <section class="panel editor" aria-label="Code editor">
+    <div class="panel-head">
+     <h2 class="file"><svg viewBox="0 0 24 28" class="sol" aria-label="Solidity"><path d="M8 1h8l-4 7H4z" fill="currentColor" opacity=".68"/><path d="M8 1 0 15h8L16 1z" fill="currentColor" opacity=".42"/><path d="M8 1h8l8 14h-8z" fill="currentColor" opacity=".87"/><path d="M16 27H8l4-7h8z" fill="currentColor" opacity=".68"/><path d="M16 27 24 13h-8L8 27z" fill="currentColor" opacity=".42"/><path d="M16 27H8L0 13h8z" fill="currentColor" opacity=".87"/></svg>Playground.sol</h2>
+     <div class="tools">
+      <button id="compiler" class="subtle mono" title="View compiler settings" aria-label="Compiler settings, solc 0.8.30">solc 0.8.30<i data-icon="Settings2"></i></button>
+      <span class="vline"></span>
+      <button id="copy" class="icon" title="Copy Solidity code" aria-label="Copy Solidity code"><i data-icon="Copy"></i></button>
+      <button id="expand" class="icon" title="Expand editor" aria-label="Expand editor"><i data-icon="Maximize2"></i></button>
+     </div>
+    </div>
+    <div class="code-surface" id="surface">
+     <div aria-hidden="true" id="linebar"></div>
+     <div class="gutter" aria-hidden="true"><div id="lines"></div></div>
+     <div class="code-pane">
+      <pre id="highlight" aria-hidden="true"></pre>
+      <textarea id="code" aria-label="Solidity source code" autocomplete="off" autocorrect="off" autocapitalize="none" wrap="off" spellcheck="false"></textarea>
+     </div>
+    </div>
+    <div class="editor-footer">
+     <button class="primary" id="run"><i data-icon="Play"></i><span>Run code</span></button>
+     <button class="outline" id="step"><i data-icon="StepForward"></i>Step</button>
+     <button class="icon" id="reset" aria-label="Reset example" title="Restore the example and its inputs"><i data-icon="RotateCcw"></i></button>
+     <div id="args"></div>
+    </div>
+   </section>
+   <section class="panel visualizer" aria-label="EVM data locations">
+    <div class="panel-head">
+     <h2><i data-icon="Box"></i>State visualizer</h2>
+     <div class="switch" id="modes" role="group" aria-label="Visualizer display">
+      <button data-mode="visual" aria-pressed="true"><i data-icon="LayoutGrid"></i>Visual</button>
+      <button data-mode="raw" aria-pressed="false"><i data-icon="Binary"></i>Raw</button>
+     </div>
+    </div>
+    <div id="graph"></div>
+   </section>
+  </div>
+  <section class="panel execution" aria-label="Execution trace">
+   <div class="trace-head">
+    <h2><i data-icon="Activity"></i>Execution trace</h2><span class="vline"></span>
+    <div id="progress"></div>
+    <div class="gas-used"><button id="gas-info" title="About this gas reading"><i data-icon="Fuel"></i>Gas used <strong class="mono" id="gas-val"></strong><i data-icon="Info"></i></button></div>
+   </div>
+   <div id="exp" aria-live="polite"></div>
+  </section>
+ </section>
+ <section id="gas" hidden aria-label="Gas comparison"></section>
+ <section id="reference" hidden aria-label="Reference"></section>
+</main>
+<footer class="wrap">
+ <div><i data-icon="BookOpenText"></i><span>Companion to <em>Solidity Storage, Memory And Calldata Under The Hood</em></span></div>
+ <button id="local"><span></span>Local EVM<i data-icon="Dot"></i>Cancun</button>
+</footer>
+<dialog id="modal" aria-labelledby="dialog-title"><div class="modal-head"><h2 id="dialog-title"></h2><button aria-label="Close dialog" class="icon" id="close"><i data-icon="X"></i></button></div><div id="contents"></div></dialog>
+<div id="toast" role="status"></div>
+<noscript>This playground needs JavaScript to compile and run Solidity locally.</noscript>
+</body></html>

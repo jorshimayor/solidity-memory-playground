@@ -6,7 +6,7 @@ import {examples} from '../src/examples.js'
 import assert from 'node:assert/strict'
 const cmd={bundle:true,minify:true,platform:'browser',legalComments:'eof',define:{'process.env.DEBUG':'undefined','process.env.NODE_ENV':'"production"'}}
 await mkdir('dist/fonts',{recursive:true})
-for (const asset of ['index.html', 'style.css', 'mark.svg']) {
+for (const asset of ['index.html', 'style.css', 'mark.svg', 'social.png']) {
   await copyFile('public/' + asset, 'dist/' + asset)
 }
 for (let font of ['inter','jetbrains-mono']) {

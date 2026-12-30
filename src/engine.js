@@ -1,6 +1,7 @@
 import { createEVM } from '@ethereumjs/evm'
 import { Mainnet, Common, Hardfork } from '@ethereumjs/common'
 import { Interface, getBytes, hexlify, toBeHex, keccak256 } from 'ethers'
+import { readStorage, decodeWord, bytesLength, DATA_LIMIT } from './values.js'
 
 const bytes = new TextEncoder(), strings = new TextDecoder()
 const name = 'Playground.sol'
@@ -53,6 +54,7 @@ function sourcemap({object,sourceMap}) {
   }
   return map
 }
+const dataSlot=slot=>BigInt(keccak256(toBeHex(slot,32)))
 function word(hex){return hex==='0x'?'0':BigInt(hex).toString()}
 function fail(result,abi) {
   if(!result.exceptionError)return
@@ -101,8 +103,12 @@ export async function execute(unit, args, debug=false){
     const t=art.storageLayout.types[s.type]
     for(let i=0;i<Math.min(16,Math.ceil(Number(t.numberOfBytes)/32));i++)await sLoad(BigInt(s.slot)+BigInt(i))
     if(t.encoding==='dynamic_array'){
-      const base=BigInt(keccak256(toBeHex(s.slot,32)))
+      const base=dataSlot(s.slot)
       for(let i=0;i<Math.min(Number(storage[s.slot]),12);i++)await sLoad(base+BigInt(i))
+    }
+    if(t.encoding==='bytes'&&BigInt(storage[s.slot]||0)&1n){
+      const base=dataSlot(s.slot)
+      for(let i=0;i<Math.min(DATA_LIMIT,Math.ceil(bytesLength(storage[s.slot])/32));i++)await sLoad(base+BigInt(i))
     }
   }
   const snapshot=(e,index)=>{
@@ -157,14 +163,14 @@ function annotate(unit, trace){
   const inputs=params(unit)
   trace.fn=fragment.name
   trace.inputs=inputs
-  trace.calldata=inputs.map(({name,type},i)=>({name,type,values:Array.isArray(args[i])?args[i].slice(0,16).map(String):[String(args[i])]}))
+  trace.calldata=inputs.map(({name,type},i)=>({key:name,name,type,values:Array.isArray(args[i])?args[i].slice(0,16).map(String):[String(args[i])]}))
   const stmts=func.body.statements
   let linear=!!stmts.length && stmts.every(n=>['VariableDeclarationStatement','ExpressionStatement','Return'].includes(n.nodeType))
     && !func.modifiers.length && steps.length===stmts.length+1 && steps.every((s,i)=>s.index===i-1)
   const declarations=stmts.flatMap(n=>(n.declarations||[]).filter(Boolean))
   const locals=[...func.parameters.parameters,...func.returnParameters.parameters,...declarations]
   const width=d=>d.storageLocation==='calldata'&&/(\[\]|bytes|string)( |$)/.test(d.typeDescriptions.typeString)?2:1
-  linear=linear&&locals.every(d=>/^(uint(\d+)?(\[\d*\])?|bool)( |$)/.test(d.typeDescriptions.typeString))&&stmts.every(n=>!n.declarations||n.declarations.length===1)
+  linear=linear&&locals.every(d=>/^(u?int\d*|bool|address|bytes\d+)(\[\d*\])?( |$)/.test(d.typeDescriptions.typeString))&&stmts.every(n=>!n.declarations||n.declarations.length===1)
   let ix=2
   const position=new Map(locals.map(d=>{const i=ix;ix+=width(d);return [d.id,i]}))
   const describe=d=>d.storageLocation==='default'?'stack':d.storageLocation
@@ -172,7 +178,24 @@ function annotate(unit, trace){
   const base=n=>n?.baseExpression?base(n.baseExpression):n?.referencedDeclaration
   const hex=n=>'0x'+BigInt(n).toString(16)
   const locOf=n=>where.get(base(n))
-  const formatWords=(list,prefix)=>({name:prefix,values:list})
+  const formatWords=(list,prefix)=>({key:prefix,name:prefix,values:list})
+  const elementary=d=>d.typeDescriptions.typeString.match(/^(u?int\d*|bool|address|bytes\d+)/)?.[1]
+  const localIds=new Set(locals.map(d=>d.id))
+  const names=new Map([...layout.storage.map(d=>[d.astId,d.label]),...locals.map(d=>[d.id,d.name])])
+  // Every variable a statement mentions, so a card can show the relevant one.
+  const mentions=node=>{
+    const found=new Set()
+    const visit=n=>{
+      if(!n||typeof n!=='object')return
+      if(Array.isArray(n)){n.forEach(visit);return}
+      if(n.nodeType==='VariableDeclaration')found.add(n.name)
+      if(n.nodeType==='Identifier'&&names.has(n.referencedDeclaration))found.add(names.get(n.referencedDeclaration))
+      Object.values(n).forEach(visit)
+    }
+    visit(node)
+    return found
+  }
+  const holds=(field,name)=>field?.name.split(' = ').includes(name)
   const inputNames=inputs.map(v=>v.name).join(', ')
   for(let index=0;index<steps.length;index++){
     const s=steps[index], prev=steps[index-1],final=index===steps.length-1
@@ -180,32 +203,16 @@ function annotate(unit, trace){
     const active=[...func.parameters.parameters,...stmts.slice(0,s.index+1).flatMap(n=>(n.declarations||[]).filter(Boolean))]
     const vars=linear && !final ? active.filter(n=>n.name&&position.get(n.id)<s.stack.length) : []
     s.vars={storage:[],memory:[],stack:[],calldata:trace.calldata}
-    const storageVars=layout.storage
-    for(const item of storageVars){
-      const t=layout.types[item.type],dyn=t.encoding==='dynamic_array'
-      const start=dyn?BigInt(keccak256(toBeHex(item.slot,32))):BigInt(item.slot)
-      const count=dyn?Number(s.storage[item.slot]):Math.ceil(Number(t.numberOfBytes)/32)
-      let values=Array.from({length:Math.min(count,16)},(_,i)=>s.storage[start+BigInt(i)]??'0')
-      // For packed elementary fields, extract the bytes at the compiler's offset.
-      const baseType=layout.types[t.base]
-      if(baseType&&/^uint[0-9]+$/.test(baseType.label)&&Number(baseType.numberOfBytes)<32){
-        const size=Number(baseType.numberOfBytes), per=Math.floor(32/size),bits=BigInt(size*8)
-        const length=dyn?count:Number(t.label.match(/\[(\d+)\]$/)?.[1]||0)
-        values=Array.from({length:Math.min(length,16)},(_,i)=>{
-          const slot=BigInt(s.storage[start+BigInt(Math.floor(i/per))]||0)
-          return String((slot>>BigInt(i%per)*bits)&((1n<<bits)-1n))
-        })
-      }else if(/^uint[0-9]+$/.test(t.label)&&Number(t.numberOfBytes)<32){
-        const bits=BigInt(t.numberOfBytes)*8n
-        values=[String((BigInt(values[0])>>BigInt(item.offset*8))&((1n<<bits)-1n))]
-      }
+    for(const item of layout.storage){
+      const t=layout.types[item.type]
       const aliases=vars.filter(d=>describe(d)==='storage'&&s.stack[position.get(d.id)]===item.slot).map(d=>d.name)
-      s.vars.storage.push({name:[item.label,...aliases].join(' = '),type:t.label,values,slot:item.slot,alias:aliases.length>0})
+      s.vars.storage.push({key:item.slot+':'+item.offset,name:[item.label,...aliases].join(' = '),type:t.label,
+        ...readStorage(item,layout.types,slot=>s.storage[slot]??'0',dataSlot),slot:item.slot,alias:aliases.length>0})
     }
     if(final&&prev&&linear){
       s.vars.memory=prev.vars.memory.map(x=>{
         const start=Number(x.offset)/32+(x.type?.endsWith('[]')?1:0)
-        return {...x,values:s.mem.slice(start,start+x.values.length)}
+        return {...x,values:s.mem.slice(start,start+x.values.length).map(w=>decodeWord(x.element,w))}
       })
       s.vars.storage.forEach((v,i)=>{if(prev.vars.storage[i]){v.name=prev.vars.storage[i].name;v.alias=prev.vars.storage[i].alias}})
     }
@@ -218,7 +225,8 @@ function annotate(unit, trace){
         const size=v.typeDescriptions.typeString.match(/\[(\d*)\]/)?.[1],dyn=size===''
         const count=dyn?Number(s.mem[idx]):Number(size)
         const start=dyn?idx+1:idx
-        s.vars.memory.push({name:v.name,offset,values:s.mem.slice(start,start+Math.min(count,16)),type:code(v.typeName)})
+        const element=elementary(v)
+        s.vars.memory.push({key:offset,name:v.name,offset,element,values:s.mem.slice(start,start+Math.min(count,16)).map(w=>decodeWord(element,w)),type:code(v.typeName)})
       }
     }
     if(!s.vars.memory.length&&!linear&&s.mem.length>4)s.vars.memory.push(formatWords(s.mem.slice(4,20),'Words from 0x80'))
@@ -236,6 +244,13 @@ function annotate(unit, trace){
       if(!final&&linear&&func.returnParameters.parameters.some(d=>position.get(d.id)===depth))return 'result'
       return i?'−'+i:'top'
     })}]
+    // A value held by a named local reads better as its own type. Raw keeps the word.
+    if(!final&&linear)s.vars.stack[0].values=s.vars.stack[0].values.map((w,i)=>{
+      const local=vars.find(d=>describe(d)==='stack'&&position.get(d.id)===s.depth-1-i)
+      return local?decodeWord(elementary(local),w):w
+    })
+    const mentioned=st?mentions(st):new Set()
+    for(const type of ['storage','memory','calldata'])s.vars[type]=s.vars[type].map(v=>({...v,active:v.name.split(' = ').some(n=>mentioned.has(n))}))
     s.flow=''
     s.title='Enter '+fragment.name+'()'
     s.note=inputs.length?'The call supplies '+inputNames+' in ABI-encoded calldata. The EVM sets up the function’s stack before the first statement.':'The function call begins with the contract’s initialized storage. Each new call has its own memory and stack.'
@@ -248,16 +263,23 @@ function annotate(unit, trace){
       const from=locOf(rhs),to=decl?describe(decl):locOf(lhs)
       const dest=decl?.name||code(lhs),src=code(rhs)
       const display=code(st).slice(0,160)
+      const target=lhs?.nodeType==='Identifier'?lhs.referencedDeclaration:undefined
+      const pointer=target!==undefined&&localIds.has(target)&&['memory','storage','calldata'].includes(to)
+      const whole=target!==undefined&&/\[/.test(lhs.typeDescriptions.typeString)
       s.title='Execute statement'
       s.note='The highlighted statement ran. Inspect the updated words in the raw EVM view.'
-      if(decl&&to==='memory'&&['storage','calldata'].includes(from)){
+      if((decl||pointer)&&to==='memory'&&['storage','calldata'].includes(from)){
         s.title=from==='storage'?'Storage copied to memory':'Calldata copied to memory'
         s.note='`'+src+'` is copied into `'+dest+'`. Changing the memory copy leaves the original '+(from==='storage'?'array in storage':'input in calldata')+' unchanged.'
         s.flow=from+'-memory'
+        s.copy={from:names.get(base(rhs)),to:dest}
       }else if(decl&&to===from&&['memory','storage','calldata'].includes(to)){
         s.title='Create a '+to+' reference'
         s.note='`'+dest+'` and `'+src+'` refer to the same '+to+'. '+(to==='calldata'?'Both views are read-only.':'A write through either name changes what both names see.')
-      }else if(decl&&to==='memory'){
+      }else if(pointer&&to===from){
+        s.title='Point to different '+to
+        s.note='`'+dest+'` now refers to the same '+to+' as `'+src+'`. This changes the reference held on the stack. It copies no elements and writes nothing to '+to+'.'
+      }else if((decl||pointer&&rhs?.nodeType==='TupleExpression')&&to==='memory'){
         s.title='Allocate memory'
         s.note='The new array `'+dest+'` lives in memory for this call. Its elements occupy consecutive 32-byte words.'
       }else if(decl&&to==='stack'&&from==='calldata'){
@@ -265,15 +287,19 @@ function annotate(unit, trace){
         s.note='The EVM reads `'+src+'` into `'+dest+'` without copying the full input array. This saves work when the function only needs a few elements.'
       }else if(decl&&to==='stack'){
         s.title='Copy a value'
-        s.note='`'+dest+'` gets its own value'+(src?' from `'+src+'`':'')+'. Assigning to a local integer later cannot change its source.'
+        s.note='`'+dest+'` gets its own value'+(src?' from `'+src+'`':'')+'. Assigning to a local variable later cannot change its source.'
       }else if(to==='storage'&&lhs?.nodeType==='Identifier'&&['memory','calldata'].includes(from)&&/\[/.test(lhs.typeDescriptions.typeString)){
         s.title='Copy into storage'
         s.note='Assigning `'+src+'` to the state variable `'+dest+'` writes its elements to storage. Later changes to the input leave those slots alone.'
         s.flow=from+'-storage'
+        s.copy={from:names.get(base(rhs)),to:dest}
+      }else if(whole&&to==='storage'&&from==='storage'){
+        s.title='Copy within storage'
+        s.note='Assigning `'+src+'` to the state variable `'+dest+'` copies its elements into `'+dest+'`’s own slots. Later changes to one leave the other alone.'
       }else if(lhs&&['memory','storage'].includes(to)){
-        const aliased=s.vars[to].some(v=>v.alias)
+        const aliased=s.vars[to].some(v=>v.alias&&holds(v,names.get(base(lhs))))
         s.title=aliased?'Write through a reference':'Update '+to
-        s.note='`'+display+'` updates '+to+'. '+(aliased?'Both names point to the same array, so both see this change.':to==='memory'?'This write is local to the call. It leaves storage and calldata unchanged.':'A successful call commits this change to the contract’s state.')
+        s.note='`'+display+'` updates '+to+'. '+(aliased?'Every name for this array sees the change.':to==='memory'?'This write is local to the call. It leaves storage and calldata unchanged.':'A successful call commits this change to the contract’s state.')
       }else if(to==='stack'){
         s.title='Update a local value'
         s.note='`'+display+'` computes a new value on the stack. Other integer variables keep their own copies.'
@@ -285,12 +311,18 @@ function annotate(unit, trace){
       if(linear&&st?.nodeType==='Return'&&st.expression){
         const expr=code(st.expression)
         const from=locOf(st.expression)
-        const has=(a,b)=>steps.some(x=>x.flow===a+'-'+b)
-        const alias=from&&s.vars[from]?.some(v=>v.alias)
+        const name=names.get(base(st.expression))
+        const field=s.vars[from]?.find?.(v=>holds(v,name))
+        const has=(a,b)=>steps.some(x=>x.flow===a+'-'+b&&holds(field,a===from?x.copy.from:x.copy.to))
+        const alias=field?.alias
+        // A name that shared this array earlier and was then pointed elsewhere.
+        const moved=!alias&&steps.slice(0,-1).flatMap(x=>x.vars[from]||[]).filter(v=>v.alias&&holds(v,name))
+          .flatMap(v=>v.name.split(' = ')).find(n=>n!==name&&!holds(field,n))
         const prefix='The function returns `'+expr+'`. '
-        if(from==='storage'&&has('storage','memory'))s.note=prefix+'The memory copy has its own words, so changing it leaves the original storage slots intact.'
+        if(moved)s.note=prefix+'`'+moved+'` was pointed at a different array, so writes through `'+moved+'` no longer reach `'+name+'`.'
+        else if(from==='storage'&&has('storage','memory'))s.note=prefix+'The memory copy has its own words, so changing it leaves the original storage slots intact.'
         else if(from==='storage'&&has('memory','storage'))s.note=prefix+'The state variable holds a copy. Later writes to the memory array leave the stored values intact.'
-        else if(alias)s.note=prefix+'The two names share the same '+from+' array. A write through either name is visible through both.'
+        else if(alias)s.note=prefix+'Its names share the same '+from+' array. A write through one name is visible through every name.'
         else if(from==='memory'&&has('calldata','memory'))s.note=prefix+'The memory array can change while the original input remains read-only.'
         else if(from==='memory'&&has('storage','memory'))s.note=prefix+'This reads the independent memory copy. The contract keeps its original stored values.'
         else if(stmts.some(x=>locOf(x.initialValue)==='calldata')||from==='calldata')s.note=prefix+'The function reads from the input directly, avoiding a full array copy. The return value is ABI-encoded in memory.'

@@ -1,5 +1,6 @@
 import {CodeXml,ChartNoAxesColumn,BookOpen,CircleHelp,Sun,Moon,Blocks,ChevronDown,Settings2,Copy,Maximize2,Minimize2,Play,StepForward,RotateCcw,Box,LayoutGrid,Binary,Activity,Fuel,Info,BookOpenText,Dot,X,Check,ChevronLeft,ChevronRight,Pause,LockKeyhole,Link2,SlidersHorizontal,LoaderCircle,TriangleAlert,PencilLine,Database,GraduationCap,Cpu,FileCode2,BookMarked,ClipboardCheck} from 'lucide'
 import {art} from './art.js'
+import {pick} from './cards.js'
 const icons={CodeXml,ChartNoAxesColumn,BookOpen,CircleHelp,Sun,Moon,Blocks,ChevronDown,Settings2,Copy,Maximize2,Minimize2,Play,StepForward,RotateCcw,Box,LayoutGrid,Binary,Activity,Fuel,Info,BookOpenText,Dot,X,Check,ChevronLeft,ChevronRight,Pause,LockKeyhole,Link2,SlidersHorizontal,LoaderCircle,TriangleAlert,PencilLine,Database,GraduationCap,Cpu,FileCode2,BookMarked,ClipboardCheck}
 const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)]
@@ -181,24 +182,29 @@ function buttons(){
  $('#step').title=dirty?'Compile and start stepping':step===trace.steps.length-1?'Start from the first step':'Next step'
 }
 function locData(type,s){
- const fields=s.vars[type]
- if(!fields.length||!fields[0].values.length){
+ const {field,changed,start,others}=pick(s,trace.steps[step-1],type)
+ if(!field||!field.values.length&&!others.length){
    const empty={storage:'No state variables',memory:'No local arrays',calldata:'No arguments',stack:'Stack empty'}
-   return '<span class="loc-empty">'+(fields.length?'Empty array':empty[type])+'</span>'
+   return '<span class="loc-empty">'+(field?esc(field.name)+' · '+(field.empty||'Empty array'):empty[type])+'</span>'
  }
- const field=fields[0],array=field.type?.includes('[')
- const previous=trace.steps[step-1]?.vars[type]?.[0]
- const count=Math.min(3,field.values.length)
+ const array=field.type?.includes('[')
+ const shown=field.values.slice(start,start+3)
+ const extra=others.slice(0,2),hidden=others.length-extra.length
+ const brief=v=>v.values.length?v.values.slice(0,4).join(', ')+(v.values.length>4?', …':''):v.empty||'empty'
  const slot=type==='storage'&&field.slot!==undefined?'slot '+field.slot:type==='memory'&&field.offset?hex(field.offset):type==='stack'?'Depth '+s.depth:field.type||''
  const head=field.alias?icon('Link2'):type==='calldata'?icon('LockKeyhole'):''
- return `<span class="loc-data"><span class="loc-caption"><span>${esc(field.name)}${fields.length>1?' +'+(fields.length-1):''}</span>${head||'<small>'+esc(slot)+'</small>'}</span>
- <span class="cell-row">${field.values.slice(0,count).map((value,i)=>{
- const changed=previous?.values?.[i]!==undefined&&value!==previous.values[i]&&type!=='stack'
+ return `<span class="loc-data"><span class="loc-caption"><span title="${esc(field.name)}">${esc(field.name)}</span>${head||'<small>'+esc(slot)+'</small>'}</span>
+ <span class="cell-row">${shown.length?shown.map((value,at)=>{
+ const i=start+at
  const label=field.labels?.[i]??(array||field.values.length>1?'['+i+']':field.type||slot)
  const pointer=type==='stack'&&(label==='offset'||s.vars.memory.some(v=>v.offset===value&&v.name.split(' = ').includes(label)))
  const display=pointer?hex(value):value
- return `<span class="cell${changed?' changed':''}"><strong title="${esc(value)}">${esc(display)}</strong><small>${esc(label)}${i===2&&field.values.length>3?' …':''}</small></span>`
- }).join('')}</span></span>`
+ return `<span class="cell${changed.has(i)?' changed':''}"><strong title="${esc(value)}">${esc(display)}</strong><small>${esc(label)}${at===2&&field.values.length>start+3?' …':''}</small></span>`
+ }).join(''):'<span class="loc-empty">'+(field.empty||'Empty array')+'</span>'}</span>${extra.length?`<span class="loc-more">${extra.map(v=>`<span title="${esc(v.name+': '+v.values.join(', '))}"><b>${esc(v.name)}</b> ${esc(brief(v))}</span>`).join('')}${hidden?`<small>${hidden} more on inspection</small>`:''}</span>`:''}</span>`
+}
+function named(type,s){
+ const fields=type==='stack'?[]:s.vars[type]
+ return fields.length?`<div class="word-table">${fields.map(v=>`<div><span>${esc(v.name)}</span><span>${esc(v.values.length?v.values.map((x,i)=>v.labels?.[i]?v.labels[i]+': '+x:x).join(', '):v.empty||'empty')}</span></div>`).join('')}</div>`:''
 }
 function diagram(s){
  const flow={'storage-memory':'','memory-storage':'reverse','calldata-memory':'diag','calldata-storage':'up'}
@@ -222,8 +228,8 @@ function raw(s){
 }
 function inspect(key){
  const s=state(),data=info[key]
- const help={storage:'Selected slots as unsigned words. Packed fields share one slot.',memory:'Offsets are in bytes. The free memory pointer lives at 0x40. Memory includes scratch space and ABI encoding.',calldata:'Offsets include the four-byte function selector. The rest of the input uses the contract ABI.',stack:'Top first, including compiler temporaries. Each row holds a 256-bit word.'}
- dialog(title(key),`<div class="inspect ${key}"><div class="definition">${art(key)}<p>${data.what}</p></div><h3>Step ${step+1} of ${trace.steps.length}</h3><p>${help[key]}</p>${table(key,s,true)}<p class="fine">Showing up to 64 memory words, 32 stack words or selected storage slots.</p><div class="modal-actions"><button data-try="${data.try}" class="outline">${data.action}</button></div></div>`)
+ const help={storage:'Variables by name, then selected slots as unsigned words. Packed fields share one slot.',memory:'Offsets are in bytes. The free memory pointer lives at 0x40. Memory includes scratch space and ABI encoding.',calldata:'Offsets include the four-byte function selector. The rest of the input uses the contract ABI.',stack:'Top first, including compiler temporaries. Each row holds a 256-bit word.'}
+ dialog(title(key),`<div class="inspect ${key}"><div class="definition">${art(key)}<p>${data.what}</p></div><h3>Step ${step+1} of ${trace.steps.length}</h3>${named(key,s)}<p>${help[key]}</p>${table(key,s,true)}<p class="fine">Showing up to 64 memory words, 32 stack words or selected storage slots.</p><div class="modal-actions"><button data-try="${data.try}" class="outline">${data.action}</button></div></div>`)
 }
 function render(){
  buttons()
@@ -255,9 +261,9 @@ function showGuide(){
  dialog('Quick guide',`<div class="guide-list"><h3>Predict the return value</h3><p>Start with <b>Storage to memory</b>. The array starts at <code>[10, 20, 30]</code>. The example writes <code>99</code> to the first element of a copy. What will <code>numbers[0]</code> return?</p>
  <h3>Follow the highlighted line</h3><p>Choose <b>Step</b> to move one statement at a time or <b>Run code</b> to play the whole trace. Jump back using the trace controls. The reset icon restores the original example.</p>
  <h3>Experiment with the input</h3><p>Edit the value beside the controls, or choose <b>Inputs</b> for arrays. Try <b>Storage reference</b> with the same number. Two names now point to the same slots. Look for the link icon.</p>
- <h3>Inspect a location</h3><p>Select any area to see its words in decimal and hex. Visual mode highlights the first few elements and top stack words. Raw mode shows more of the actual EVM frame.</p>
+ <h3>Inspect a location</h3><p>Select any area to see its words in decimal and hex. Visual mode shows the variable that changed and the top stack words. Raw mode shows more of the actual EVM frame.</p>
  <h3>Write your own example</h3><p>Use one self-contained contract without constructor arguments. The playground calls <code>run</code> or the first public or external function. Press <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> to compile.</p>
- <p>Short, straight-line uint256 examples get the clearest labels. Labels are inferred from source and stack positions. Loops and branches are grouped by top-level statement. Raw mode displays words as unsigned integers at up to 50 source checkpoints. On the final step, RETURN takes an offset and size from the stack. The memory words you see are from just before the call ends. Each deployment and call has a 3 million gas limit.</p></div><div class="modal-actions"><button class="primary" data-try="copy">Open storage to memory</button></div>`)
+ <p>Short, straight-line examples get the clearest labels. Labels are inferred from source and stack positions. Loops and branches are grouped by top-level statement. Visual mode decodes values by type. Raw mode displays words as unsigned integers at up to 50 source checkpoints. On the final step, RETURN takes an offset and size from the stack. The memory words you see are from just before the call ends. Each deployment and call has a 3 million gas limit.</p></div><div class="modal-actions"><button class="primary" data-try="copy">Open storage to memory</button></div>`)
 }
 function gasPage(){
  const pair=comparison.results[optimize+'-'+size]

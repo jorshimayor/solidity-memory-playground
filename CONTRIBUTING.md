@@ -18,6 +18,8 @@ The build regenerates fixtures. Comparing the test execution to those fixtures c
 
 ## Before submitting a change
 
+GitHub Actions runs `npm run check` on every push and pull request.
+
 - Confirm a fresh install and `npm run check` pass.
 - Test the edited example, one invalid input and recovery after fixing it.
 - Check narrow and wide layouts if the interface changed.

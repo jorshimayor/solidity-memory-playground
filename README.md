@@ -97,7 +97,9 @@ The comparison page distinguishes recorded call measurements from illustrative c
 | `npm start` | Serve the existing build on the local machine. |
 | `npm run dev` | Build once and start the server. Rebuild after source changes. |
 | `npm test` | Check a previously built site against fresh executions and explicit expected results. |
-| `npm run check` | Build and run the full test suite. |
+| `npm run lint` | Check the code with ESLint and Prettier. |
+| `npm run format` | Format the code with Prettier. |
+| `npm run check` | Lint, build and run the full test suite. |
 
 The source is self-contained apart from npm dependencies. Generated assets are excluded from Git. The [implementation guide](docs/architecture.md) covers compiler loading, trace reconstruction, limits and static hosting. See [Contributing](CONTRIBUTING.md) to add an example or change the engine.
 

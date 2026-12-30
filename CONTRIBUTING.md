@@ -2,11 +2,17 @@
 
 Use Node.js 24 and install with `npm ci`. To run a complete local check, use `npm run check`. To inspect the checked build, use `npm start` and open [the local playground](http://127.0.0.1:4173).
 
+## Code style
+
+Prettier formats the code and ESLint checks it. Run `npm run format` before you commit. `npm run check` fails on either.
+
+Keep each module to one job and name things in full. Add a comment when the reason for the code is not obvious from reading it. The [source map](docs/architecture.md#source-map) lists what each file does.
+
 ## Add a lesson
 
 1. Add an entry to [src/examples.js](src/examples.js). Give it a unique `id`, a short `title`, a `hint`, default `args`, a zero-based opening checkpoint named `focus` and compilable Solidity `code`.
 2. Keep the example small. Use one contract and a `run` function. Choose starting values that make a wrong alias or accidental copy easy to spot.
-3. In [scripts/test.mjs](scripts/test.mjs), add the expected result to `observed`. Add a separate assertion about the underlying words, the pointer or the alias. A correct return value alone may hide an incorrect trace.
+3. In [test/examples.test.js](test/examples.test.js), add the expected result to `expectedResults`. Add a separate assertion about the underlying words, the pointer or the alias. A correct return value alone may hide an incorrect trace.
 4. Update the [example guide](docs/examples.md), the README and any fixed lesson counts in the app, tests or docs.
 5. Run `npm run check`. Inspect the lesson in both Visual and Raw modes. Change the default argument, step backward, reset and confirm the original state returns.
 

@@ -19,7 +19,7 @@ flowchart TD
     I --> D
 ```
 
-The build records the seven examples so the first page can show a working trace without downloading the full compiler. Selecting a built-in example loads its recorded data. **Run code** loads the compiler in a dedicated worker on first use and executes the current source. Both paths use [the same engine](../src/engine.js).
+The build records the seven examples so the first page can show a working trace without downloading the full compiler. Selecting a built-in example loads its recorded data. **Run code** loads the compiler in a dedicated worker on first use and executes the current source. Both paths use [the same engine](../src/engine/index.js).
 
 ## Source map
 
@@ -27,16 +27,50 @@ The build records the seven examples so the first page can show a working trace 
 | --- | --- |
 | [public/index.html](../public/index.html) | Page structure, editor, controls, visualizer and dialogs |
 | [public/style.css](../public/style.css) | Responsive layout, themes and editor overlays |
-| [src/app.js](../src/app.js) | Highlighting, drafts, input handling, playback, diagrams and gas comparison |
-| [src/art.js](../src/art.js) | Inline SVG icons for the four execution areas |
 | [src/examples.js](../src/examples.js) | Editable Solidity source, example metadata and default arguments |
-| [src/values.js](../src/values.js) | Decoding storage, memory and stack words by Solidity type |
-| [src/cards.js](../src/cards.js) | Choosing the variable and elements a visual card shows |
+| [src/benchmark.js](../src/benchmark.js) | The gas comparison: contracts, array sizes and measurements |
+| [src/field-names.js](../src/field-names.js) | Shared rule for names that point to the same data |
 | [src/worker.js](../src/worker.js) | Compilation cache, argument negotiation and worker messages |
-| [src/engine.js](../src/engine.js) | Standard JSON compilation, ABI handling, EVM execution and source annotations |
-| [scripts/build.mjs](../scripts/build.mjs) | Static assets, compiler, bundled JavaScript, notices and gas fixtures |
+
+The engine has no browser dependencies, so the build, the tests and the worker share it.
+
+| Engine | Responsibility |
+| --- | --- |
+| [src/engine/index.js](../src/engine/index.js) | Public interface of the engine |
+| [src/engine/compile.js](../src/engine/compile.js) | Standard JSON compilation and choosing the entry point |
+| [src/engine/arguments.js](../src/engine/arguments.js) | Parsing inputs and encoding the call |
+| [src/engine/execute.js](../src/engine/execute.js) | Deployment, execution, limits and snapshots |
+| [src/engine/source.js](../src/engine/source.js) | Matching program counters to source statements |
+| [src/engine/frame.js](../src/engine/frame.js) | Where each variable lives: stack position, storage or memory pointer |
+| [src/engine/values.js](../src/engine/values.js) | Decoding words by Solidity type |
+| [src/engine/fields.js](../src/engine/fields.js) | Grouping decoded values into named fields for each location |
+| [src/engine/lessons.js](../src/engine/lessons.js) | Titles and explanations for each step |
+| [src/engine/annotate.js](../src/engine/annotate.js) | Combining snapshots, fields and explanations into a trace |
+
+The interface only reads finished traces. It never imports the engine, which keeps the compiler and EVM out of the page bundle.
+
+| Interface | Responsibility |
+| --- | --- |
+| [src/ui/app.js](../src/ui/app.js) | Entry point: routing, theme and global events |
+| [src/ui/playground.js](../src/ui/playground.js) | Example selection, drafts, runs and playback |
+| [src/ui/compiler-client.js](../src/ui/compiler-client.js) | Requests to the worker, with timeouts and cancellation |
+| [src/ui/editor.js](../src/ui/editor.js) | The editor and its highlighted copy, line marker and clipboard |
+| [src/ui/highlight.js](../src/ui/highlight.js) | Solidity syntax highlighting |
+| [src/ui/inputs.js](../src/ui/inputs.js) | Controls and form for function arguments |
+| [src/ui/visualizer.js](../src/ui/visualizer.js) | Visual cards, raw words and inspection |
+| [src/ui/cards.js](../src/ui/cards.js) | Choosing the variable and elements a visual card shows |
+| [src/ui/gas-page.js](../src/ui/gas-page.js) | The gas comparison page |
+| [src/ui/reference-page.js](../src/ui/reference-page.js) | The reference page |
+| [src/ui/content.js](../src/ui/content.js) | Reference text shared by the pages and dialogs |
+| [src/ui/dialog.js](../src/ui/dialog.js) | The dialog and toast |
+| [src/ui/art.js](../src/ui/art.js) | SVG icons for the four data locations |
+| [src/ui/dom.js](../src/ui/dom.js) | Selectors, escaping, formatting and icons |
+
+| Tooling | Responsibility |
+| --- | --- |
+| [scripts/build.mjs](../scripts/build.mjs) | Static assets, compiler, bundled JavaScript, notices and recorded fixtures |
 | [scripts/serve.mjs](../scripts/serve.mjs) | Local static HTTP server bound to 127.0.0.1 |
-| [scripts/test.mjs](../scripts/test.mjs) | Compilation, execution, trace and benchmark checks |
+| [test/](../test/) | Tests for the examples, engine, explanations, values, cards, highlighter, gas and build |
 
 ## Compilation and inputs
 

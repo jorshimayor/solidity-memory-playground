@@ -49,14 +49,21 @@ const server = createServer(async (req, res) => {
     'X-Content-Type-Options': 'nosniff',
   })
   if (req.method === 'HEAD') res.end()
-  else createReadStream(file).on('error', () => res.destroy()).pipe(res)
+  else
+    createReadStream(file)
+      .on('error', () => res.destroy())
+      .pipe(res)
 })
-server.on('error', error => {
-  console.error(error.code === 'EADDRINUSE'
-    ? 'Port ' + port + ' is busy. Set PORT to another number, e.g. 4174.'
-    : error.message)
+server.on('error', (error) => {
+  console.error(
+    error.code === 'EADDRINUSE'
+      ? 'Port ' + port + ' is busy. Set PORT to another number, e.g. 4174.'
+      : error.message,
+  )
   process.exitCode = 1
 })
 server.listen(port, '127.0.0.1', () => {
-  console.log('Solidity Memory Playground is running at http://127.0.0.1:' + server.address().port + '/')
+  console.log(
+    'Solidity Memory Playground is running at http://127.0.0.1:' + server.address().port + '/',
+  )
 })

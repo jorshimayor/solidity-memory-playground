@@ -1,6 +1,6 @@
 # Reproducing the gas comparison
 
-[Back to the README](../README.md) · [Measurement code](../scripts/build.mjs) · [EVM runner](../src/engine.js) · [Assertions](../scripts/test.mjs)
+[Back to the README](../README.md) · [Measurement code](../src/benchmark.js) · [EVM runner](../src/engine/execute.js) · [Assertions](../test/build.test.js)
 
 ## The question
 

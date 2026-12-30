@@ -30,6 +30,8 @@ The build records the seven examples so the first page can show a working trace 
 | [src/app.js](../src/app.js) | Highlighting, drafts, input handling, playback, diagrams and gas comparison |
 | [src/art.js](../src/art.js) | Inline SVG icons for the four execution areas |
 | [src/examples.js](../src/examples.js) | Editable Solidity source, example metadata and default arguments |
+| [src/values.js](../src/values.js) | Decoding storage, memory and stack words by Solidity type |
+| [src/cards.js](../src/cards.js) | Choosing the variable and elements a visual card shows |
 | [src/worker.js](../src/worker.js) | Compilation cache, argument negotiation and worker messages |
 | [src/engine.js](../src/engine.js) | Standard JSON compilation, ABI handling, EVM execution and source annotations |
 | [scripts/build.mjs](../scripts/build.mjs) | Static assets, compiler, bundled JavaScript, notices and gas fixtures |
@@ -55,10 +57,10 @@ The engine walks the runtime bytecode and Solidity source map together, skipping
 
 The viewer exposes two levels of detail.
 
-- **Visual** groups words by source declarations. It uses the storage layout, parameter types and inferred stack positions to label the examples. Two memory names with the same pointer can appear as one allocation.
+- **Visual** groups words by source declarations. It uses the storage layout, parameter types and inferred stack positions to label the examples. Two memory names with the same pointer can appear as one allocation. Signed integers, booleans, addresses, fixed bytes, strings and packed fields are decoded with their declared types.
 - **Raw** shows the captured memory, selected storage slots, ABI input and top stack words. The program counter and opcode identify the boundary at which the snapshot was taken. The calldata selector occupies four bytes and subsequent ABI words use byte offsets.
 
-Visual labels are most dependable for the provided straight-line `uint256` examples. An optimizer, complex branches or unusual types can change layout. The collector focuses on the outer call and groups nested control flow. It does not reconstruct every internal call, every mapping slot or every compiler temporary. Use a full instruction debugger for those cases.
+Visual labels are most dependable for the provided straight-line examples. An optimizer, complex branches or unusual types can change layout. The collector focuses on the outer call and groups nested control flow. It does not reconstruct every internal call, every mapping slot or every compiler temporary. Use a full instruction debugger for those cases.
 
 ## Runtime limits
 
@@ -72,7 +74,7 @@ Visual labels are most dependable for the provided straight-line `uint256` examp
 | Raw memory | First 64 words |
 | Raw stack | Top 32 words |
 | Storage | Selected slots, up to 96 tracked entries |
-| Visual cards | First three displayed values in the first field, with more detail available on inspection |
+| Visual cards | Three values from the variable that changed or that the statement names, a short line for up to two others, and every variable on inspection |
 
 ## Hosting and privacy
 

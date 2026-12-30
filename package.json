@@ -43,5 +43,6 @@
     "storage",
     "gas",
     "education"
-  ]
+  ],
+  "license": "MIT"
 }

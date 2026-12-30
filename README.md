@@ -107,4 +107,8 @@ The source is self-contained apart from npm dependencies. Generated assets are e
 
 This is a learning tool for small, self-contained Solidity functions. Source labels and variable names are inferred from the compiler output. Loops, nested calls, mappings and nested types can require a closer look at the raw words, which are always unsigned. The local EVM resets between runs. These measurements do not predict the fee for a production transaction.
 
-The built site includes third-party notices at `/notices.txt`. The SPDX identifiers on the Solidity examples apply to those snippets. This repository does not specify a project-wide license.
+## License
+
+The code in this repository is available under the [MIT License](LICENSE).
+
+The built site also includes third-party software under its own licenses, including the Solidity compiler under GPL-3.0. Those notices are in `/notices.txt` on the site.

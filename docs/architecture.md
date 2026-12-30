@@ -69,7 +69,7 @@ Visual labels are most dependable for the provided straight-line examples. An op
 | Source sent to the worker | 14,000 JavaScript string code units |
 | ABI call including selector | 4,096 bytes |
 | Creation and call gas limits | 3,000,000 each |
-| Browser request timeout | 30 seconds, including first compiler load |
+| Browser request timeout | 180 seconds for the first compiler download, then 30 seconds for each run |
 | Trace | Up to 50 source transitions plus the terminal snapshot |
 | Raw memory | First 64 words |
 | Raw stack | Top 32 words |
@@ -78,11 +78,13 @@ Visual labels are most dependable for the provided straight-line examples. An op
 
 ## Hosting and privacy
 
+The live demo at [jorshimayor.github.io/solidity-memory-playground](https://jorshimayor.github.io/solidity-memory-playground/) is a GitHub Pages site. To publish the current `main`, run **Deploy the live demo** from the Actions tab. It installs, builds and tests before it deploys. Merging does not publish. A fork needs its own address in the `og:` and canonical tags in `public/index.html`.
+
 Run `npm ci` and `npm run check`. Serve the contents of `dist/` from one origin. Preserve relative paths, including `worker.js`, `compiler.js`, `fixtures.json` and `fonts/`. The browser needs JavaScript, Web Workers and WebAssembly. The application handles its three views through URL fragments.
 
 Access control is configured by the host. The static files have no built-in sign-in screen. Use a private static host or an authenticated gateway if the deployed copy must remain restricted. Repository visibility and access to a hosted deployment are independent.
 
-The editor keeps drafts in page memory. Reloading loses changes. The theme preference is stored in local storage. The application code sends no source or inputs to a remote compilation endpoint. The site does fetch its own assets, including a roughly 9 MB compiler on first use.
+The editor keeps drafts in page memory. Reloading loses changes. The theme preference is stored in local storage. The application code sends no source or inputs to a remote compilation endpoint. The site does fetch its own assets, including a compiler of roughly 9 MB on first use, or about 7 MB when the host compresses it.
 
 ## Troubleshooting
 

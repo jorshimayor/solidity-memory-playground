@@ -17,7 +17,7 @@ const info={
  calldata:{subtitle:'Read-only',what:'Calldata contains the bytes supplied to an external call. A calldata array can be read in place. If a function only needs the first element, it can skip allocating and decoding the entire array in memory.',desc:'Declaring a reference parameter as memory makes a writable copy at entry. Prefer calldata for a read-only external array, bytes or string where possible. The bytes still cost gas to supply in a transaction, and some later operations require a copy.',try:'calldata',action:'Try a read-only input'},
  stack:{subtitle:'Last in, first out',what:'The EVM computes with a stack of up to 1,024 words. Each word holds 256 bits. ADD consumes two operands and pushes their sum. Solidity locals can also live here alongside offsets, return destinations and intermediate results.',desc:'The compiler manages the stack for you. Solidity has no stack keyword. A uint256 assignment copies the value. Changing the new variable leaves the original alone. Compiler settings affect the exact stack layout.',try:'stack',action:'Try stack arithmetic'}
 }
-let examples=[],comparison,example,trace,step=0,mode='visual',args=[],inputs=[],playing=false,paused=false,busy=false,dirty=false,problem='',inputPrompt=false,clock,worker,deadline,request=0,notice
+let examples=[],comparison,example,trace,step=0,mode='visual',args=[],inputs=[],playing=false,paused=false,busy=false,loading=false,dirty=false,problem='',inputPrompt=false,clock,worker,deadline,request=0,notice
 let currentPage='',optimize=false,size=8
 const drafts=new Map()
 const state=()=>trace.steps[step]
@@ -147,7 +147,7 @@ function runCode(manual=false){
  if(paused&&!manual&&!dirty){play(true);return}
  if(busy)return
  if(!dirty&&!problem&&manual){jump(step===trace.steps.length-1?0:step+1);return}
- problem='';busy=true;inputPrompt=false;render()
+ problem='';busy=true;loading=false;inputPrompt=false;render()
  const id=++request
  const done=data=>{
    if(id!==request)return
@@ -167,12 +167,24 @@ function runCode(manual=false){
    if(innerWidth<900)$('#graph').parentElement.scrollIntoView({block:'nearest',behavior:'smooth'})
    if(manual)render();else play()
  }
+ // The first run downloads the compiler, so a slow connection gets longer than the code does.
+ const limit=()=>{
+   clearTimeout(deadline)
+   deadline=setTimeout(()=>{
+     worker?.terminate();worker=null
+     done({error:loading?'The compiler download took too long. Check your connection and run again.':'Compilation timed out. Try a shorter function or fewer iterations.'})
+   },loading?180000:30000)
+ }
  try{
    if(!worker)worker=new Worker('./worker.js')
-   worker.onmessage=({data})=>{if(data.id===id)done(data)}
+   worker.onmessage=({data})=>{
+     if(data.id!==id||id!==request)return
+     if(!data.phase){done(data);return}
+     loading=data.phase==='loading';limit();render()
+   }
    worker.onerror=()=>{worker?.terminate();worker=null;done({error:'The in-browser compiler could not start. Reload the page to try again.'})}
    worker.postMessage({id,source:code.value,args,signature:JSON.stringify(inputs)})
-   deadline=setTimeout(()=>{worker?.terminate();worker=null;done({error:'Compilation timed out. Try a shorter function or fewer iterations.'})},30000)
+   limit()
  }catch(error){done({error:error.message})}
 }
 function buttons(){
@@ -239,8 +251,8 @@ function render(){
  markLine(blocked?(errLine?Number(errLine[1]):0):s.line,!!errLine)
  for(const b of $$('[data-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.mode))
  if(blocked){
-   const status=busy?'Compiling and running locally…':problem?'Check your code or inputs':inputPrompt?'Enter function inputs':'Code or inputs changed'
-   const note=busy?'The compiler and EVM are running in your browser.':problem?'See the execution trace for details.':'Run or step through the updated example to see its state.'
+   const status=loading&&busy?'Downloading the compiler…':busy?'Compiling and running locally…':problem?'Check your code or inputs':inputPrompt?'Enter function inputs':'Code or inputs changed'
+   const note=loading&&busy?'About 7 MB, on the first run only. The seven examples work without it.':busy?'The compiler and EVM are running in your browser.':problem?'See the execution trace for details.':'Run or step through the updated example to see its state.'
    const html=`<div class="idle">${icon(busy?'LoaderCircle':problem?'TriangleAlert':'PencilLine')}<h3>${status}</h3><p>${note}</p></div>`
    if(el.innerHTML!==html)el.innerHTML=html
    $('#progress').textContent=busy?'Running…':problem?'Error':'Awaiting run'

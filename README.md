@@ -4,6 +4,8 @@ Why does changing an array's first element to `99` sometimes leave the function 
 
 This interactive companion to *Solidity Storage, Memory And Calldata Under The Hood* lets you follow the answer through a running contract. Edit the Solidity, supply an argument and inspect the storage slots, memory offsets, calldata and stack at each source checkpoint.
 
+**[Open the live playground](https://jorshimayor.github.io/solidity-memory-playground/)**
+
 [Quick start](#run-it-locally) · [Walk through the examples](docs/examples.md) · [Reproduce the gas results](docs/gas.md) · [Explore the implementation](docs/architecture.md)
 
 The playground compiles Solidity 0.8.30 and runs the resulting bytecode in a local Cancun EVM in your browser. You can test a change without a wallet, RPC URL, API key or test ETH.

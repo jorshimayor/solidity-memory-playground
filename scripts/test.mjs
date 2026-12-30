@@ -155,4 +155,4 @@ for(const enabled of [true,false]){
   }
 }
 console.log('Verified all 20 gas measurements, matching ABI inputs and return values across both optimizer settings.')
-for(const f of ['worker.js','compiler.js','app.js','style.css','index.html','mark.svg','fonts/inter.woff2','fonts/jetbrains-mono.woff2'])assert(fs.statSync('dist/'+f).size>100)
+for(const f of ['worker.js','compiler.js','app.js','style.css','index.html','mark.svg','social.png','fonts/inter.woff2','fonts/jetbrains-mono.woff2'])assert(fs.statSync('dist/'+f).size>100)
